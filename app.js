@@ -177,7 +177,7 @@ function showMenu(msg = "") {
   const el = setScreen(`<div class="screen">
     <div class="floaters" aria-hidden="true">${floats.map(([c, pos, d]) => `<div class="floater" style="${pos};animation-delay:${d}s">${cardHTML(c, 96)}</div>`).join("")}</div>
     <div class="menu">
-      <div class="bigmark rise"><span class="gloss">TURN</span><span class="oglow" style="display:inline-flex">${oMark(122)}</span></div>
+      <div class="bigmark rise"><span>TURN</span>${oMark(122)}</div>
       <div class="rise d1 muted" style="font-size:13px;letter-spacing:.42em;text-transform:uppercase;margin-top:10px">The card game of Torn City</div>
       <div class="menu-grid">
         <form class="panel menu-card rise d2" id="createForm">
