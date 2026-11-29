@@ -2,8 +2,8 @@
 (() => {
 "use strict";
 const E = window.TurnoEngine;
-const SB_URL = "https://ynxbcangavwfbyogwbpg.supabase.co";
-const SB_KEY = "sb_publishable_ykexkIxj6Y4Xn4Em6QwvRQ_WW6e0l1i";
+const SB_URL = "https://srszxheycytgvbhhesog.supabase.co";
+const SB_KEY = "sb_publishable_iw7L33YLscHqeKRqr8_grw_BOye2RLR";
 
 /* ---------------- small helpers ---------------- */
 const $ = s => document.querySelector(s);
