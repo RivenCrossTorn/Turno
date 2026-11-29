@@ -240,7 +240,7 @@ function showMenu(msg = "") {
     const n = (el.querySelector("#createForm").name.value.trim() || "You").slice(0, 20); LS.set("turno_name", n);
     const net = new LocalNet(n, seats); app.net = net; app.me = net.me; app.chat = []; app.lastSeq = 0;
     await showLoading("Setting up the table", 2600);
-    net.start();
+    showPick("Choose your picture", "Practice table", {}, async n => { net.setMine(n); net.start(); return true; });
   };
 }
 const normCode = v => { const d = String(v).toUpperCase().replace(/[^0-9A-Z]/g, "").replace(/^TRN/, ""); return d ? "TRN-" + d.slice(0, 4) : ""; };
@@ -285,6 +285,29 @@ function showLoading(title, ms) {
   return sleep(ms).then(() => { clearInterval(iv); app.loadingNow = false; });
 }
 
+/* ---- picture step: you choose a picture before you're let into the room ---- */
+function showPick(title, sub, taken, onPick) {
+  app.screen = "pick"; app.onPick = onPick;
+  setScreen(`<div class="screen"><div class="pickwrap">
+    <div class="rise" style="text-align:center"><div class="label">${esc(sub)}</div><div class="bebas" style="font-size:56px;margin-top:6px">${esc(title)}</div>
+      <div class="muted" style="font-size:14px;margin-top:6px">Pick a picture to enter. It's only for this room; greyed-out ones are already taken here.</div></div>
+    <div class="pfpgrid big rise d1" id="pickGrid"></div>
+    <div class="err rise d2" id="pickErr"></div>
+  </div></div>`);
+  updatePick(taken);
+}
+function updatePick(taken) {
+  const g = $("#pickGrid"); if (!g || app.screen !== "pick") return;
+  g.innerHTML = [...Array(PFP_COUNT).keys()].map(i => { const who = taken[i];
+    return `<button type="button" class="pfp${who ? " taken" : ""}" data-pfp="${i}" ${who ? "disabled" : ""} aria-label="${who ? "Taken by " + esc(who) : "Picture " + (i + 1)}" style="animation-delay:${i * .03}s">
+      <img src="${pfpSrc(i)}" alt="">${who ? `<span>${esc(who)}</span>` : ""}</button>`; }).join("");
+  g.querySelectorAll("[data-pfp]").forEach(b => b.onclick = async () => {
+    g.querySelectorAll("button").forEach(x => x.disabled = true); b.classList.add("sel");
+    const ok = await app.onPick(+b.dataset.pfp);
+    if (!ok && app.screen === "pick") { $("#pickErr").textContent = "Someone just took that one. Pick another."; app.net?.refreshPick?.(); }
+  });
+}
+
 /* ---- lobby ---- */
 function showLobby() {
   const L = app.lobby; if (!L) return;
@@ -314,7 +337,7 @@ function showLobby() {
     renderChat();
   }
   $("#codeBox").textContent = L.code;
-  const max = L.max, ps = L.players;
+  const max = L.max, ps = L.players, choosing = ps.filter(p => p.avatar == null).length;
   $("#lobbyNote").textContent = `${ps.length} of ${max} seats taken · the game needs at least 4 players${isHost ? " (you can fill seats with bots)" : ""}.`;
   $("#seats").innerHTML = Array.from({ length: max }, (_, i) => {
     const p = ps[i];
@@ -323,7 +346,7 @@ function showLobby() {
     return `<div class="panel seat"><div style="display:flex;align-items:center;justify-content:space-between">
       ${p.pid === app.me ? `<button type="button" class="avbtn" id="changePic" aria-label="Change your picture">${avatarHTML(p, 52, t)}<span>Change</span></button>` : avatarHTML(p, 52, t)}
       ${p.pid === L.host ? `<span class="tag gold">Host</span>` : p.is_bot ? `<span class="tag">Bot</span>` : p.pid === app.me ? `<span class="tag">You</span>` : ""}</div>
-      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px"><b style="font-size:17px">${esc(p.name)}</b>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px"><div><b style="font-size:17px">${esc(p.name)}</b>${p.avatar == null ? `<div class="muted" style="font-size:12px">Choosing a picture…</div>` : ""}</div>
       ${isHost && p.pid !== app.me ? `<button class="btn sm" data-kick="${esc(p.pid)}" type="button">Remove</button>` : ""}</div></div>`;
   }).join("");
   $("#seats").querySelectorAll("[data-kick]").forEach(b => b.onclick = () => net.removePlayer(b.dataset.kick));
@@ -333,8 +356,8 @@ function showLobby() {
     pickPfp(mine && mine.avatar, taken, n => net.setAvatar(n)); };
   $("#lobbyActions").innerHTML = isHost
     ? `<button class="btn" id="addBot" type="button" ${ps.length >= max ? "disabled" : ""}>Add a bot</button>
-       <button class="btn primary" id="startGame" type="button" ${ps.length < 4 ? "disabled" : ""}>Start game</button>
-       <span class="muted" style="font-size:13px">${ps.length < 4 ? `${4 - ps.length} more to start` : "Ready when you are"}</span>`
+       <button class="btn primary" id="startGame" type="button" ${ps.length < 4 || choosing ? "disabled" : ""}>Start game</button>
+       <span class="muted" style="font-size:13px">${ps.length < 4 ? `${4 - ps.length} more to start` : choosing ? `Waiting for ${choosing} to pick a picture` : "Ready when you are"}</span>`
     : `<span class="muted">Waiting for the host to start the game…</span>`;
   if (isHost) { $("#addBot").onclick = () => net.addBot(); $("#startGame").onclick = () => net.start(); }
 }
@@ -795,8 +818,7 @@ class LocalNet {
     this.me = "me"; this.code = null; this.isHost = true;
     const bots = [...BOT_NAMES].sort(() => Math.random() - .5).slice(0, seats - 1);
     const taken = [];
-    const pic = () => { const a = freePfp(taken); taken.push(a); return a; };
-    this.players = [{ pid: "me", name, avatar: pic() }, ...bots.map((b, i) => ({ pid: "bot" + i, name: b, bot: true, avatar: pic() }))];
+    this.players = [{ pid: "me", name, avatar: null }, ...bots.map((b, i) => ({ pid: "bot" + i, name: b, bot: true, avatar: null }))];
   }
   start() {
     this.G = E.newGame(this.players);
@@ -827,6 +849,7 @@ class LocalNet {
       setTimeout(() => pushChat({ pid: b.pid, name: b.name, text: ["lol", "Talk is cheap.", "Play your card.", "Says the one with 8 cards.", "Sure, sure."][Math.floor(Math.random() * 5)] }), 900 + Math.random() * 1400); }
   }
   ready() {}
+  setMine(n) { this.players[0].avatar = n; const taken = [n]; for (const p of this.players.slice(1)) { p.avatar = freePfp(taken); taken.push(p.avatar); } }
   async leave() { clearInterval(this.iv); }
 }
 
@@ -864,7 +887,7 @@ class OnlineNet {
       if (!/duplicate|unique/i.test(error.message)) break;
     }
     if (error) throw new Error(/relation|does not exist|schema cache/i.test(error.message) ? "Run the Turno SQL in Supabase first." : error.message);
-    const { error: e2 } = await c.from("turno_players").insert({ room: code, pid: this.me, name, seat: 0, avatar: freePfp([]) });
+    const { error: e2 } = await c.from("turno_players").insert({ room: code, pid: this.me, name, seat: 0, avatar: null });
     if (e2) throw new Error(e2.message);
     await this.enter(code);
   }
@@ -878,12 +901,7 @@ class OnlineNet {
       if (room.status !== "lobby") throw new Error("That game has already started.");
       if ((ps || []).length >= room.max_players) throw new Error("That room is full.");
       const seat = Math.max(-1, ...(ps || []).map(p => p.seat)) + 1;
-      let e2 = null, list = ps || [];
-      for (let k = 0; k < 4; k++) {   // two people can grab the same free picture at once: try another
-        ({ error: e2 } = await c.from("turno_players").insert({ room: code, pid: this.me, name, seat, avatar: freePfp(list.map(p => p.avatar)) }));
-        if (!e2 || !/duplicate|unique/i.test(e2.message)) break;
-        ({ data: list } = await c.from("turno_players").select("*").eq("room", code)); list = list || [];
-      }
+      const { error: e2 } = await c.from("turno_players").insert({ room: code, pid: this.me, name, seat, avatar: null });
       if (e2) throw new Error(e2.message);
     }
     await this.enter(code);
@@ -917,8 +935,19 @@ class OnlineNet {
     // called once the loading animation is done
     if (this.G) { this.loop(); this.emit(); }
     else if (this.room.state && this.room.status !== "lobby") this.emit();
+    else if (this.needsPick()) this.pickStep();
     else { app.lobby = this.lobbyInfo(); showLobby(); }
   }
+  needsPick() { const me = (this.players || []).find(p => p.pid === this.me); return !me || me.avatar == null; }
+  takenMap() { const t = {}; (this.players || []).forEach(p => { if (p.pid !== this.me && p.avatar != null) t[p.avatar] = p.name; }); return t; }
+  pickStep() {
+    showPick("Choose your picture", "Room " + this.code, this.takenMap(), async n => {
+      const ok = await this.setAvatar(n, true);
+      if (ok) { await this.loadPlayers(true); app.lobby = this.lobbyInfo(); showLobby(); }
+      return ok;
+    });
+  }
+  async refreshPick() { await this.loadPlayers(true); updatePick(this.takenMap()); }
   lobbyInfo() { return { code: this.code, max: this.room.max_players, host: this.room.host, players: this.players || [] }; }
   async loadPlayers(quiet) {
     const { data } = await sb().from("turno_players").select("*").eq("room", this.code).order("seat");
@@ -926,6 +955,7 @@ class OnlineNet {
     this.players = data || [];
     if (gone && this.room.status === "lobby") { toast("You were removed from the room.", { bad: true }); return leave(); }
     if (!quiet && app.screen === "lobby") { app.lobby = this.lobbyInfo(); showLobby(); }
+    if (!quiet && app.screen === "pick") updatePick(this.takenMap());
   }
   async onRoom(row) {
     if (!row || !row.code) { toast("The room was closed.", { bad: true }); return leave(); }
@@ -950,15 +980,17 @@ class OnlineNet {
     const { error } = await sb().from("turno_players").insert({ room: this.code, pid: "bot-" + Math.random().toString(36).slice(2, 8), name, is_bot: true, seat, avatar });
     if (error) toast(error.message, { bad: true });
   }
-  async setAvatar(n) {
+  async setAvatar(n, quiet) {
     const { error } = await sb().from("turno_players").update({ avatar: n }).eq("room", this.code).eq("pid", this.me);
-    if (error) toast(/duplicate|unique/i.test(error.message) ? "Someone just took that picture." : error.message, { bad: true });
+    if (error && !quiet) toast(/duplicate|unique/i.test(error.message) ? "Someone just took that picture." : error.message, { bad: true });
+    return !error;
   }
   async removePlayer(pid) { await sb().from("turno_players").delete().eq("room", this.code).eq("pid", pid); }
   async start() {
     if (!this.isHost) return;
     const ps = [...this.players].sort((a, b) => a.seat - b.seat);
     if (ps.length < 4) return toast("You need at least 4 players.", { bad: true });
+    if (ps.some(p => p.avatar == null)) return toast("Wait until everyone has picked a picture.", { bad: true });
     this.G = E.newGame(ps.map(p => ({ pid: p.pid, name: p.name, bot: p.is_bot, avatar: p.avatar })));
     await showLoading("Dealing the cards", 1800);
     await this.save();
