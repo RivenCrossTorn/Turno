@@ -55,6 +55,10 @@ button,input,select{font:inherit;color:inherit}
 .btn:disabled{opacity:.32;cursor:not-allowed}
 .btn.sm{height:36px;padding:0 12px;font-size:13px;border-radius:10px}
 .btn.icon{width:36px;padding:0}
+.btn.on{background:rgba(255,255,255,.1);border-color:rgba(255,255,255,.28)}
+@keyframes eq{0%,100%{transform:scaleY(.35)}50%{transform:scaleY(1)}}
+.eq{display:inline-flex;gap:2px;align-items:flex-end;height:12px}.eq i{width:2px;height:12px;background:currentColor;border-radius:1px;transform-origin:bottom;transform:scaleY(.35)}
+.btn.on .eq i{animation:eq .9s ease-in-out infinite}.btn.on .eq i:nth-child(2){animation-delay:.2s}.btn.on .eq i:nth-child(3){animation-delay:.45s}
 .field{height:46px;width:100%;border-radius:12px;border:1px solid rgba(255,255,255,.1);background:rgba(0,0,0,.28);color:#f3f4f7;padding:0 14px;font-weight:500;outline:none;transition:border-color .25s,background .25s}
 .field:focus{border-color:rgba(255,255,255,.38);background:rgba(0,0,0,.42)}
 .label{font-size:11px;font-weight:500;letter-spacing:.16em;text-transform:uppercase;color:#7d8491}
@@ -131,7 +135,7 @@ button,input,select{font:inherit;color:inherit}
 .num{font-family:'Bebas Neue',sans-serif;line-height:1;color:var(--c);font-size:calc(86px * var(--k,1));text-shadow:0 0 16px color-mix(in srgb,var(--c) 70%,transparent)}
 .num.two{font-size:calc(62px * var(--k,1))}
 .big-ic{width:calc(50px * var(--k,1));height:calc(50px * var(--k,1));filter:drop-shadow(0 0 8px color-mix(in srgb,var(--c) 80%,transparent))}
-.cname{position:absolute;left:0;right:0;bottom:calc(26px * var(--k,1));text-align:center;font-size:calc(8px * var(--k,1));font-weight:600;letter-spacing:.22em;text-transform:uppercase;color:var(--c);opacity:.85}
+.cname{position:absolute;left:calc(24px * var(--k,1));right:calc(24px * var(--k,1));bottom:calc(30px * var(--k,1));text-align:center;font-size:calc(8px * var(--k,1));line-height:1.35;font-weight:600;letter-spacing:.2em;text-transform:uppercase;color:var(--c);opacity:.85}
 .cost{position:absolute;top:calc(7px * var(--k,1));right:calc(7px * var(--k,1));font:500 calc(9px * var(--k,1)) 'JetBrains Mono',monospace;padding:1px 6px;border-radius:999px;background:var(--gold);color:#121212}
 
 /* ---------- table ---------- */
@@ -281,6 +285,6 @@ button,input,select{font:inherit;color:inherit}
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.js"></script>
 <script src="engine.js?v=1"></script>
-<script src="app.js?v=2"></script>
+<script src="app.js?v=3"></script>
 </body>
 </html>

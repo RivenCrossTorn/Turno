@@ -79,6 +79,79 @@ const Sound = {
   }
 };
 
+
+/* ---------------- music: a soft, generated jazz loop (no audio files) ---------------- */
+const Music = {
+  on: LS.get("turno_music") === "1", ctx: null, out: null, iv: null, next: 0, step: 0, playing: false,
+  // 8 bars in F: Fmaj9 · Dm9 · Gm9 · C13 · Am7 · D7(9) · Gm9 · C13 — [bass root, chord voicing]
+  bars: [[41, [57, 60, 64, 67]], [38, [53, 57, 60, 64]], [43, [58, 62, 65, 69]], [36, [52, 58, 62, 69]],
+         [45, [55, 60, 64, 67]], [38, [54, 60, 64, 66]], [43, [58, 62, 65, 69]], [36, [52, 58, 62, 69]]],
+  scale: [65, 67, 69, 72, 74, 77, 79, 81],
+  bpm: 76,
+  toggle() { this.on = !this.on; LS.set("turno_music", this.on ? "1" : "0"); this.on ? this.start() : this.stop(); },
+  init() {
+    if (this.ctx) return;
+    const ctx = this.ctx = Sound.ctx || new (window.AudioContext || window.webkitAudioContext)(); Sound.ctx = ctx;
+    const out = this.out = ctx.createGain(); out.gain.value = 0;
+    const tone = ctx.createBiquadFilter(); tone.type = "lowpass"; tone.frequency.value = 3200;
+    const rev = ctx.createConvolver(), len = ctx.sampleRate * 2.6, ir = ctx.createBuffer(2, len, ctx.sampleRate);
+    for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len) ** 3; }
+    rev.buffer = ir; const wet = ctx.createGain(); wet.gain.value = .28;
+    out.connect(tone); tone.connect(ctx.destination); tone.connect(rev); rev.connect(wet); wet.connect(ctx.destination);
+  },
+  start() {
+    try { this.init(); } catch { return; }
+    if (this.playing) return;
+    this.ctx.resume(); this.playing = true;
+    this.out.gain.cancelScheduledValues(this.ctx.currentTime);
+    this.out.gain.linearRampToValueAtTime(.22, this.ctx.currentTime + 2.5);
+    this.next = this.ctx.currentTime + .1; this.step = 0;
+    clearInterval(this.iv); this.iv = setInterval(() => this.schedule(), 60);
+  },
+  stop() {
+    if (!this.playing) return; this.playing = false;
+    const t = this.ctx.currentTime; this.out.gain.cancelScheduledValues(t); this.out.gain.setValueAtTime(this.out.gain.value, t); this.out.gain.linearRampToValueAtTime(0, t + 1.2);
+    setTimeout(() => { if (!this.playing) clearInterval(this.iv); }, 1300);
+  },
+  hz: m => 440 * 2 ** ((m - 69) / 12),
+  schedule() {
+    const beat = 60 / this.bpm;
+    while (this.next < this.ctx.currentTime + .25) {
+      const s = this.step, bar = Math.floor(s / 8) % 8, e = s % 8, [root, chord] = this.bars[bar], nextRoot = this.bars[(bar + 1) % 8][0];
+      const swing = e % 2 ? beat * .16 : 0, t = this.next + swing;
+      // walking bass on the beats
+      if (e % 2 === 0) { const b = e / 2; const n = b === 0 ? root : b === 1 ? chord[0] - 12 : b === 2 ? root + 7 : nextRoot + (Math.random() < .5 ? 1 : -1); this.bass(n, t, beat * .95); }
+      // Rhodes comping: beat 1 and the swung "and" of 2, sometimes 4
+      if (e === 0 || e === 3 || (e === 6 && Math.random() < .35)) this.keys(chord, t, e === 0 ? beat * 1.6 : beat * .9, e === 0 ? .055 : .04);
+      // a few lazy melody notes
+      if (e % 2 && Math.random() < .22) this.lead(this.scale[Math.floor(Math.random() * this.scale.length)], t, beat * .8);
+      // brushes: ride on swung eighths, soft snare on 2 and 4, a light kick on 1
+      if (e % 2 === 0 || Math.random() < .5) this.noise(t, .06, 7000, "highpass", e % 2 ? .018 : .028);
+      if (e === 2 || e === 6) this.noise(t, .22, 1800, "bandpass", .035);
+      if (e === 0) this.kick(t);
+      this.next += beat / 2; this.step++;
+    }
+  },
+  voice(freq, t, dur, vol, type = "sine") {
+    const ctx = this.ctx, o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = type; o.frequency.value = freq;
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + .012); g.gain.exponentialRampToValueAtTime(.0001, t + dur);
+    o.connect(g); g.connect(this.out); o.start(t); o.stop(t + dur + .05);
+  },
+  keys(chord, t, dur, vol) { chord.forEach((m, i) => { const tt = t + i * .012; this.voice(this.hz(m), tt, dur, vol); this.voice(this.hz(m) * 2, tt, dur * .5, vol * .18); this.voice(this.hz(m), tt, dur * .3, vol * .25, "triangle"); }); },
+  lead(m, t, dur) { this.voice(this.hz(m), t, dur, .03); this.voice(this.hz(m) * 2, t, dur * .4, .006); },
+  bass(m, t, dur) { this.voice(this.hz(m), t, dur, .12); this.voice(this.hz(m) * 2, t, dur * .5, .025, "triangle"); },
+  kick(t) { const ctx = this.ctx, o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.setValueAtTime(90, t); o.frequency.exponentialRampToValueAtTime(45, t + .15);
+    g.gain.setValueAtTime(.12, t); g.gain.exponentialRampToValueAtTime(.0001, t + .25); o.connect(g); g.connect(this.out); o.start(t); o.stop(t + .3); },
+  noise(t, dur, f, type, vol) {
+    const ctx = this.ctx; if (!this.nbuf) { this.nbuf = ctx.createBuffer(1, ctx.sampleRate * .5, ctx.sampleRate); const d = this.nbuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
+    const s = ctx.createBufferSource(), fl = ctx.createBiquadFilter(), g = ctx.createGain(); s.buffer = this.nbuf; fl.type = type; fl.frequency.value = f; fl.Q.value = type === "bandpass" ? .7 : .3;
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.0001, t + dur); s.connect(fl); fl.connect(g); g.connect(this.out); s.start(t); s.stop(t + dur + .02);
+  }
+};
+// browsers only allow sound after a click: resume the music on the first one if it was left on
+document.addEventListener("pointerdown", () => { if (Music.on && !Music.playing) Music.start(); }, { once: true });
+
 /* ---------------- app state ---------------- */
 const app = {
   screen: null, net: null, view: null, hand: [], me: null, lastSeq: 0, picking: null, handEls: new Map(), selfFlown: new Set(),
@@ -140,8 +213,14 @@ function showMenu(msg = "") {
   };
 }
 const normCode = v => { const d = String(v).toUpperCase().replace(/[^0-9A-Z]/g, "").replace(/^TRN/, ""); return d ? "TRN-" + d.slice(0, 4) : ""; };
-const soundBtn = () => `<button class="btn sm icon" id="soundBtn" type="button" aria-label="${Sound.on ? "Mute sounds" : "Turn sounds on"}" title="${Sound.on ? "Sound on" : "Sound off"}">${Sound.on ? "♪" : "–"}</button>`;
-document.addEventListener("click", e => { if (e.target.closest("#soundBtn")) { Sound.on = !Sound.on; LS.set("turno_sound", Sound.on ? "1" : "0"); e.target.closest("#soundBtn").outerHTML = soundBtn(); } });
+const soundBtn = () => `<button class="btn sm${Music.on ? " on" : ""}" id="musicBtn" type="button" aria-pressed="${Music.on}" title="Smooth jazz">
+    <span class="eq" aria-hidden="true"><i></i><i></i><i></i></span>Jazz</button>
+  <button class="btn sm icon" id="soundBtn" type="button" aria-label="${Sound.on ? "Mute sound effects" : "Turn sound effects on"}" title="${Sound.on ? "Sound effects on" : "Sound effects off"}">${Sound.on ? "♪" : "–"}</button>`;
+document.addEventListener("click", e => {
+  if (e.target.closest("#soundBtn")) { Sound.on = !Sound.on; LS.set("turno_sound", Sound.on ? "1" : "0"); refreshAudioBtns(); }
+  if (e.target.closest("#musicBtn")) { Music.toggle(); refreshAudioBtns(); }
+});
+function refreshAudioBtns() { const m = $("#musicBtn"), s = $("#soundBtn"); if (!m || !s) return; s.remove(); m.outerHTML = soundBtn(); }
 
 async function goOnline(fn, title, err) {
   const net = new OnlineNet(); app.net = net; app.chat = []; app.lastSeq = 0;
