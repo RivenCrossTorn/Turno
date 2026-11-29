@@ -111,6 +111,10 @@ grant select, insert, update, delete on public.turno_rooms, public.turno_players
 grant usage, select on all sequences in schema public to authenticated;
 grant execute on function public.turno_is_host(text), public.turno_is_member(text) to authenticated;
 
+-- pictures: each one at most once per room
+alter table public.turno_players add column if not exists avatar int;
+create unique index if not exists turno_players_avatar on public.turno_players (room, avatar) where avatar is not null;
+
 -- 2) Live updates
 do $$
 declare t text;

@@ -47,7 +47,7 @@ function buildDeck() {
 function newGame(players, opts = {}) {
   const G = {
     v: 1, phase: "playing", round: 0, rounds: opts.rounds || CFG.rounds, seq: 0, fx: [], log: [],
-    players: players.map((p, i) => ({ pid: p.pid, name: p.name, bot: !!p.bot, seat: i, cash: CFG.startCash, energy: CFG.startEnergy,
+    players: players.map((p, i) => ({ pid: p.pid, name: p.name, bot: !!p.bot, avatar: p.avatar ?? null, seat: i, cash: CFG.startCash, energy: CFG.startEnergy,
       hosp: 0, jail: 0, abroad: 0, bounty: 0, called: false, wins: 0 })),
     hands: {}, deck: [], discard: [], turn: 0, dir: 1, color: null, chain: 0,
     hasDrawn: false, extra: false, jailAsk: false, pending: null, catchable: null, deadline: 0, botAt: 0, roundEnd: null

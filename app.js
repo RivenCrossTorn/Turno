@@ -56,6 +56,27 @@ function cardHTML(c, w = 104, down = false) {
   </div>`;
 }
 const backHTML = w => `<div class="card down" style="--w:${w}px;--k:${(w / 104).toFixed(3)}"><div class="face front"></div><div class="face back">${w > 40 ? oMark(Math.round(w * .3)) : ""}</div></div>`;
+const PFP_COUNT = 13;
+const pfpSrc = n => `pfp/${n}.jpg`;
+// avatar circle: the picture chosen for this room, or the first letter on a tint when there is none
+function avatarHTML(p, size, tint) {
+  const st = `width:${size}px;height:${size}px;font-size:${Math.round(size * .4)}px;background:${tint[0]};color:${tint[1]}`;
+  return p.avatar != null && p.avatar >= 0 ? `<span class="avatar pic" style="${st}"><img src="${pfpSrc(p.avatar)}" alt=""></span>` : `<span class="avatar" style="${st}">${esc((p.name || "?")[0])}</span>`;
+}
+// a random picture nobody in the room has yet
+const freePfp = taken => { const used = new Set(taken.filter(x => x != null));
+  const free = [...Array(PFP_COUNT).keys()].filter(i => !used.has(i)); return free.length ? free[Math.floor(Math.random() * free.length)] : null; };
+// picture picker for the current room; `taken` maps picture → who has it
+function pickPfp(current, taken, cb) {
+  const s = modal(`<div class="modal" role="dialog" aria-label="Choose your picture" style="width:min(640px,100%)">
+    <div style="display:flex;align-items:center;justify-content:space-between"><h2>Choose your picture</h2><button class="btn sm" type="button" id="pfpClose">Close</button></div>
+    <div class="muted" style="font-size:13px;margin-top:-8px">Just for this room. Pictures someone else here picked are greyed out.</div>
+    <div class="pfpgrid">${[...Array(PFP_COUNT).keys()].map(i => { const who = taken[i];
+      return `<button type="button" class="pfp${i === current ? " sel" : ""}${who ? " taken" : ""}" data-pfp="${i}" ${who ? "disabled" : ""} aria-label="${who ? "Taken by " + esc(who) : "Picture " + (i + 1)}">
+        <img src="${pfpSrc(i)}" alt="">${who ? `<span>${esc(who)}</span>` : ""}</button>`; }).join("")}</div></div>`, () => {});
+  s.querySelector("#pfpClose").onclick = clearOverlay;
+  s.querySelectorAll("[data-pfp]").forEach(b => b.onclick = () => { clearOverlay(); cb(+b.dataset.pfp); });
+}
 const hash = s => [...String(s)].reduce((a, ch) => (a * 31 + ch.charCodeAt(0)) | 0, 7);
 
 /* ---------------- sound (tiny, synthesized) ---------------- */
@@ -300,12 +321,16 @@ function showLobby() {
     if (!p) return `<div class="panel seat empty"><span style="font-size:26px">+</span><span style="font-size:13px">Open seat</span></div>`;
     const t = TINTS[i % TINTS.length];
     return `<div class="panel seat"><div style="display:flex;align-items:center;justify-content:space-between">
-      <span class="avatar" style="background:${t[0]};color:${t[1]}">${esc(p.name[0] || "?")}</span>
+      ${p.pid === app.me ? `<button type="button" class="avbtn" id="changePic" aria-label="Change your picture">${avatarHTML(p, 52, t)}<span>Change</span></button>` : avatarHTML(p, 52, t)}
       ${p.pid === L.host ? `<span class="tag gold">Host</span>` : p.is_bot ? `<span class="tag">Bot</span>` : p.pid === app.me ? `<span class="tag">You</span>` : ""}</div>
       <div style="display:flex;align-items:center;justify-content:space-between;gap:8px"><b style="font-size:17px">${esc(p.name)}</b>
       ${isHost && p.pid !== app.me ? `<button class="btn sm" data-kick="${esc(p.pid)}" type="button">Remove</button>` : ""}</div></div>`;
   }).join("");
   $("#seats").querySelectorAll("[data-kick]").forEach(b => b.onclick = () => net.removePlayer(b.dataset.kick));
+  const cp = $("#changePic");
+  if (cp) cp.onclick = () => { const mine = ps.find(p => p.pid === app.me), taken = {};
+    ps.forEach(p => { if (p.pid !== app.me && p.avatar != null) taken[p.avatar] = p.name; });
+    pickPfp(mine && mine.avatar, taken, n => net.setAvatar(n)); };
   $("#lobbyActions").innerHTML = isHost
     ? `<button class="btn" id="addBot" type="button" ${ps.length >= max ? "disabled" : ""}>Add a bot</button>
        <button class="btn primary" id="startGame" type="button" ${ps.length < 4 ? "disabled" : ""}>Start game</button>
@@ -390,7 +415,7 @@ function renderTable() {
     el.setAttribute("role", can ? "button" : "group"); el.tabIndex = can ? 0 : -1;
     const backs = Math.min(p.count, 5);
     el.innerHTML = `<div class="row">
-        <span class="avatar" style="width:34px;height:34px;background:${t[0]};color:${t[1]};font-size:14px">${esc(p.name[0])}</span>
+        ${avatarHTML(p, 38, t)}
         <div style="flex:1;min-width:0"><div style="font-weight:600;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(p.name)}${p.bot ? ` <span class="muted" style="font-weight:400;font-size:12px">bot</span>` : ""}</div>
           <div style="font-size:12px" class="muted">${p.count} card${p.count === 1 ? "" : "s"} · <span class="mono" style="color:#c9ced6">${money(p.cash)}</span></div></div>
         <div class="minibacks">${Array.from({ length: backs }, (_, k) => `<div style="position:absolute;left:${k * 5}px;transform:rotate(${(k - (backs - 1) / 2) * 7}deg)">${backHTML(22)}</div>`).join("")}</div>
@@ -450,7 +475,7 @@ function renderMe() {
   if (me.bounty) tags.push(`<span class="tag gold">${money(me.bounty)} on your head</span>`);
   if (me.called && app.hand.length <= 2) tags.push(`<span class="tag">TURNO! called</span>`);
   el.innerHTML = `<div style="display:flex;align-items:center;gap:10px">
-      <span class="avatar" style="width:36px;height:36px;background:${t[0]};color:${t[1]}">${esc(me.name[0])}</span>
+      ${avatarHTML(me, 40, t)}
       <div style="flex:1;min-width:0"><div style="font-weight:600;font-size:14px">${esc(me.name)}</div><div class="muted" style="font-size:12px">${isMyTurn() ? "Your turn" : "Waiting"}</div></div>
       <span class="mono" style="font-size:16px" id="myCash">${money(me.cash)}</span></div>
     <div style="display:flex;align-items:center;gap:10px"><div class="bar energy"><i style="width:${me.energy / E.CFG.maxEnergy * 100}%"></i></div><span class="mono muted" style="font-size:11px">${me.energy} / ${E.CFG.maxEnergy}E</span></div>
@@ -769,7 +794,9 @@ class LocalNet {
   constructor(name, seats) {
     this.me = "me"; this.code = null; this.isHost = true;
     const bots = [...BOT_NAMES].sort(() => Math.random() - .5).slice(0, seats - 1);
-    this.players = [{ pid: "me", name }, ...bots.map((b, i) => ({ pid: "bot" + i, name: b, bot: true }))];
+    const taken = [];
+    const pic = () => { const a = freePfp(taken); taken.push(a); return a; };
+    this.players = [{ pid: "me", name, avatar: pic() }, ...bots.map((b, i) => ({ pid: "bot" + i, name: b, bot: true, avatar: pic() }))];
   }
   start() {
     this.G = E.newGame(this.players);
@@ -837,7 +864,7 @@ class OnlineNet {
       if (!/duplicate|unique/i.test(error.message)) break;
     }
     if (error) throw new Error(/relation|does not exist|schema cache/i.test(error.message) ? "Run the Turno SQL in Supabase first." : error.message);
-    const { error: e2 } = await c.from("turno_players").insert({ room: code, pid: this.me, name, seat: 0 });
+    const { error: e2 } = await c.from("turno_players").insert({ room: code, pid: this.me, name, seat: 0, avatar: freePfp([]) });
     if (e2) throw new Error(e2.message);
     await this.enter(code);
   }
@@ -851,7 +878,12 @@ class OnlineNet {
       if (room.status !== "lobby") throw new Error("That game has already started.");
       if ((ps || []).length >= room.max_players) throw new Error("That room is full.");
       const seat = Math.max(-1, ...(ps || []).map(p => p.seat)) + 1;
-      const { error: e2 } = await c.from("turno_players").insert({ room: code, pid: this.me, name, seat });
+      let e2 = null, list = ps || [];
+      for (let k = 0; k < 4; k++) {   // two people can grab the same free picture at once: try another
+        ({ error: e2 } = await c.from("turno_players").insert({ room: code, pid: this.me, name, seat, avatar: freePfp(list.map(p => p.avatar)) }));
+        if (!e2 || !/duplicate|unique/i.test(e2.message)) break;
+        ({ data: list } = await c.from("turno_players").select("*").eq("room", code)); list = list || [];
+      }
       if (e2) throw new Error(e2.message);
     }
     await this.enter(code);
@@ -914,15 +946,20 @@ class OnlineNet {
     const used = new Set((this.players || []).map(p => p.name));
     const name = BOT_NAMES.find(n => !used.has(n)) || "Bot " + Math.floor(Math.random() * 99);
     const seat = Math.max(-1, ...(this.players || []).map(p => p.seat)) + 1;
-    const { error } = await sb().from("turno_players").insert({ room: this.code, pid: "bot-" + Math.random().toString(36).slice(2, 8), name, is_bot: true, seat });
+    const avatar = freePfp((this.players || []).map(p => p.avatar));
+    const { error } = await sb().from("turno_players").insert({ room: this.code, pid: "bot-" + Math.random().toString(36).slice(2, 8), name, is_bot: true, seat, avatar });
     if (error) toast(error.message, { bad: true });
+  }
+  async setAvatar(n) {
+    const { error } = await sb().from("turno_players").update({ avatar: n }).eq("room", this.code).eq("pid", this.me);
+    if (error) toast(/duplicate|unique/i.test(error.message) ? "Someone just took that picture." : error.message, { bad: true });
   }
   async removePlayer(pid) { await sb().from("turno_players").delete().eq("room", this.code).eq("pid", pid); }
   async start() {
     if (!this.isHost) return;
     const ps = [...this.players].sort((a, b) => a.seat - b.seat);
     if (ps.length < 4) return toast("You need at least 4 players.", { bad: true });
-    this.G = E.newGame(ps.map(p => ({ pid: p.pid, name: p.name, bot: p.is_bot })));
+    this.G = E.newGame(ps.map(p => ({ pid: p.pid, name: p.name, bot: p.is_bot, avatar: p.avatar })));
     await showLoading("Dealing the cards", 1800);
     await this.save();
     this.loop(); this.emit();
