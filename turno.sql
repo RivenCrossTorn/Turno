@@ -1,24 +1,8 @@
 -- Turno — online rooms
--- Run once in Supabase → SQL Editor → New query → paste → Run. Safe to run again.
+-- Run once in the Turno Supabase project → SQL Editor → New query → paste → Run. Safe to run again.
 -- Also turn on: Authentication → Sign In / Providers → "Allow anonymous sign-ins".
 
--- 1) Atlas stays private: only your real logins (email + password) can read or write it,
---    never the anonymous players that Turno signs in.
-do $$
-declare t text;
-begin
-  foreach t in array array['settings','profiles','suppliers','events','stock','lots','lot_shares','rent_log',
-                           'money_entries','lot_overrides','holdings','goals','flight_plans'] loop
-    if to_regclass('public.' || t) is not null then
-      execute format('drop policy if exists "team access" on public.%I', t);
-      execute format('create policy "team access" on public.%I for all to authenticated
-        using (coalesce((auth.jwt()->>''is_anonymous'')::boolean, false) = false)
-        with check (coalesce((auth.jwt()->>''is_anonymous'')::boolean, false) = false)', t);
-    end if;
-  end loop;
-end $$;
-
--- 2) Turno tables
+-- 1) Tables
 create table if not exists public.turno_rooms (
   code        text primary key,
   host        uuid not null default auth.uid(),
@@ -127,7 +111,7 @@ grant select, insert, update, delete on public.turno_rooms, public.turno_players
 grant usage, select on all sequences in schema public to authenticated;
 grant execute on function public.turno_is_host(text), public.turno_is_member(text) to authenticated;
 
--- 3) live updates
+-- 2) Live updates
 do $$
 declare t text;
 begin
