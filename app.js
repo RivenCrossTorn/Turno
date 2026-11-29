@@ -214,8 +214,8 @@ function showMenu(msg = "") {
         <form class="panel menu-card rise d2" id="createForm">
           <h2>Create a room</h2>
           <label><span class="label">Your name</span><input class="field" name="name" maxlength="20" required value="${esc(name)}" placeholder="RivenCross" autocomplete="nickname"></label>
-          <div style="display:flex;flex-direction:column;gap:8px"><span class="label">Players</span>
-            <div class="seg" role="group" aria-label="Players">${[4, 5, 6].map(n => `<button type="button" data-seats="${n}" aria-pressed="${n === seats}">${n} players</button>`).join("")}</div></div>
+          <div style="display:flex;flex-direction:column;gap:8px"><span class="label">Seats (2 to 6 players)</span>
+            <div class="seg" role="group" aria-label="Players">${[2, 3, 4, 5, 6].map(n => `<button type="button" data-seats="${n}" aria-pressed="${n === seats}">${n}</button>`).join("")}</div></div>
           <button class="btn primary" type="submit">Create room</button>
         </form>
         <form class="panel menu-card rise d3" id="joinForm">
@@ -227,7 +227,7 @@ function showMenu(msg = "") {
       </div>
       <div class="rise d4" style="margin-top:18px;display:flex;align-items:center;gap:14px">
         <button class="btn" type="button" id="practice">Practice against bots</button>
-        <span class="muted" style="font-size:13px">4 to 6 players · richest after 5 rounds runs the city</span>
+        <span class="muted" style="font-size:13px">2 to 6 players · richest after 5 rounds runs the city</span>
       </div>
       <div class="err rise d5" id="menuErr" style="margin-top:12px">${esc(msg)}</div>
     </div></div>`);
@@ -338,7 +338,7 @@ function showLobby() {
   }
   $("#codeBox").textContent = L.code;
   const max = L.max, ps = L.players, choosing = ps.filter(p => p.avatar == null).length;
-  $("#lobbyNote").textContent = `${ps.length} of ${max} seats taken · the game needs at least 4 players${isHost ? " (you can fill seats with bots)" : ""}.`;
+  $("#lobbyNote").textContent = `${ps.length} of ${max} seats taken · the game needs at least 2 players${isHost ? " (you can fill seats with bots)" : ""}.`;
   $("#seats").innerHTML = Array.from({ length: max }, (_, i) => {
     const p = ps[i];
     if (!p) return `<div class="panel seat empty"><span style="font-size:26px">+</span><span style="font-size:13px">Open seat</span></div>`;
@@ -356,8 +356,8 @@ function showLobby() {
     pickPfp(mine && mine.avatar, taken, n => net.setAvatar(n)); };
   $("#lobbyActions").innerHTML = isHost
     ? `<button class="btn" id="addBot" type="button" ${ps.length >= max ? "disabled" : ""}>Add a bot</button>
-       <button class="btn primary" id="startGame" type="button" ${ps.length < 4 || choosing ? "disabled" : ""}>Start game</button>
-       <span class="muted" style="font-size:13px">${ps.length < 4 ? `${4 - ps.length} more to start` : choosing ? `Waiting for ${choosing} to pick a picture` : "Ready when you are"}</span>`
+       <button class="btn primary" id="startGame" type="button" ${ps.length < 2 || choosing ? "disabled" : ""}>Start game</button>
+       <span class="muted" style="font-size:13px">${ps.length < 2 ? `${2 - ps.length} more to start` : choosing ? `Waiting for ${choosing} to pick a picture` : "Ready when you are"}</span>`
     : `<span class="muted">Waiting for the host to start the game…</span>`;
   if (isHost) { $("#addBot").onclick = () => net.addBot(); $("#startGame").onclick = () => net.start(); }
 }
@@ -989,7 +989,7 @@ class OnlineNet {
   async start() {
     if (!this.isHost) return;
     const ps = [...this.players].sort((a, b) => a.seat - b.seat);
-    if (ps.length < 4) return toast("You need at least 4 players.", { bad: true });
+    if (ps.length < 2) return toast("You need at least 2 players.", { bad: true });
     if (ps.some(p => p.avatar == null)) return toast("Wait until everyone has picked a picture.", { bad: true });
     this.G = E.newGame(ps.map(p => ({ pid: p.pid, name: p.name, bot: p.is_bot, avatar: p.avatar })));
     await showLoading("Dealing the cards", 1800);
