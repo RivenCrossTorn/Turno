@@ -68,8 +68,18 @@ const Sound = {
       const ctx = this.ctx, t = ctx.currentTime, g = ctx.createGain(); g.connect(ctx.destination);
       const tone = (f, d, type = "sine", vol = .08, at = 0) => { const o = ctx.createOscillator(), gg = ctx.createGain(); o.type = type; o.frequency.setValueAtTime(f, t + at);
         gg.gain.setValueAtTime(vol, t + at); gg.gain.exponentialRampToValueAtTime(.0001, t + at + d); o.connect(gg); gg.connect(ctx.destination); o.start(t + at); o.stop(t + at + d); };
-      if (kind === "card") { const b = ctx.createBuffer(1, ctx.sampleRate * .06, ctx.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length) ** 3;
-        const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(); f.type = "highpass"; f.frequency.value = 1800; s.buffer = b; s.connect(f); f.connect(g); g.gain.value = .35; s.start(); }
+      if (kind === "card") {
+        // soft felt swish: a short burst of low-passed noise that fades in and out, plus a gentle thud
+        const len = ctx.sampleRate * .22, b = ctx.createBuffer(1, len, ctx.sampleRate), d = b.getChannelData(0);
+        for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+        const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), gg = ctx.createGain();
+        s.buffer = b; f.type = "lowpass"; f.Q.value = .4; f.frequency.setValueAtTime(1400, t); f.frequency.exponentialRampToValueAtTime(380, t + .2);
+        gg.gain.setValueAtTime(0, t); gg.gain.linearRampToValueAtTime(.05, t + .035); gg.gain.exponentialRampToValueAtTime(.0001, t + .21);
+        s.connect(f); f.connect(gg); gg.connect(ctx.destination); s.start(t); s.stop(t + .23);
+        const o = ctx.createOscillator(), og = ctx.createGain(); o.frequency.setValueAtTime(150, t + .03); o.frequency.exponentialRampToValueAtTime(95, t + .16);
+        og.gain.setValueAtTime(0, t + .03); og.gain.linearRampToValueAtTime(.035, t + .045); og.gain.exponentialRampToValueAtTime(.0001, t + .18);
+        o.connect(og); og.connect(ctx.destination); o.start(t + .03); o.stop(t + .2);
+      }
       if (kind === "turn") { tone(660, .25, "sine", .05); tone(990, .35, "sine", .04, .09); }
       if (kind === "hit") { tone(120, .3, "triangle", .14); tone(80, .35, "sine", .1, .02); }
       if (kind === "cash") { tone(1320, .12, "square", .025); tone(1760, .2, "square", .02, .06); }
